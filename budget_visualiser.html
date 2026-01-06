@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UK Budget 2025-26 Visualiser & Modeller</title>
+    <meta name="description" content="Interactive UK Budget 2025-26 visualizer and modelling tool based on OBR November 2025 Economic and Fiscal Outlook">
+    <meta name="keywords" content="UK budget, government spending, tax revenue, visualization, OBR, fiscal policy">
+    <meta property="og:title" content="UK Budget 2025-26 Visualiser & Modeller">
+    <meta property="og:description" content="Interactive tool to explore and model UK government budget flows for 2025-26">
+    <meta property="og:type" content="website">
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        :root {
+            --primary: #005eb8; /* UK Govt Blueish */
+            --bg: #f4f7f9;
+            --text: #333;
+            --borrowing-color: #d9534f;
+            --surplus-color: #5cb85c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #fff;
+            padding: 1rem 2rem;
+            border-bottom: 1px solid #ddd;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; color: var(--primary); }
+        p.subtitle { margin: 0; font-size: 0.9rem; color: #666; }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Controls Panel (Left) */
+        .controls {
+            width: 350px;
+            background: #fff;
+            border-right: 1px solid #ddd;
+            overflow-y: auto;
+            padding: 1.5rem;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .section-header {
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 5px;
+        }
+
+        .policy-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .policy-item {
+            display: grid;
+            grid-template-columns: 1fr 80px 24px;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .policy-item label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0,0,0,0);
+            white-space: nowrap;
+            border-width: 0;
+        }
+
+        .policy-item input[type="text"] {
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        .policy-item input[type="number"] {
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            text-align: right;
+        }
+
+        .remove-btn {
+            background: none;
+            border: none;
+            color: #ccc;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+        .remove-btn:hover { color: red; }
+
+        .add-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 10px;
+            width: 100%;
+        }
+        .add-btn:hover { background: #004a94; }
+
+        .reset-btn {
+            background: #f39c12;
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            font-weight: bold;
+            margin-top: 1rem;
+        }
+        .reset-btn:hover { background: #e67e22; }
+
+        /* Visualization Panel (Right) */
+        .visualiser {
+            flex: 1;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        #chart-container {
+            width: 100%;
+            flex: 1;
+        }
+
+        .summary-bar {
+            background: #fff;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-around;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .stat-box {
+            text-align: center;
+        }
+        .stat-label { font-size: 0.8rem; color: #777; text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat-value { font-size: 1.4rem; font-weight: bold; }
+        .stat-value.red { color: var(--borrowing-color); }
+        .stat-value.green { color: var(--surplus-color); }
+
+        footer {
+            background: #fff;
+            border-top: 1px solid #ddd;
+            padding: 1rem 2rem;
+            font-size: 0.85rem;
+            color: #666;
+            text-align: center;
+        }
+
+        footer a {
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 900px) {
+            .main-container { flex-direction: column; overflow-y: auto; }
+            .controls { width: 100%; border-right: none; border-bottom: 1px solid #ddd; height: auto; max-height: 40vh; }
+            .visualiser { min-height: 60vh; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div>
+        <h1>UK Budget Modeller 2025-26</h1>
+        <p class="subtitle">Data based on OBR November 2025 Economic and Fiscal Outlook</p>
+    </div>
+</header>
+
+<div class="main-container">
+    <div class="controls">
+        
+        <div>
+            <div class="section-header">
+                <span>Income Sources (£bn)</span>
+            </div>
+            <div id="income-list" class="policy-list">
+            </div>
+            <button class="add-btn" onclick="addItem('income')" aria-label="Add new income policy">+ Add Income Policy</button>
+        </div>
+
+        <div>
+            <div class="section-header">
+                <span>Spending Priorities (£bn)</span>
+            </div>
+            <div id="spending-list" class="policy-list">
+            </div>
+            <button class="add-btn" onclick="addItem('spending')" aria-label="Add new spending item">+ Add Spending Item</button>
+        </div>
+
+        <button class="reset-btn" onclick="resetToDefaults()" aria-label="Reset budget to OBR defaults">🔄 Reset to OBR Defaults</button>
+
+    </div>
+
+    <div class="visualiser">
+        <div class="summary-bar">
+            <div class="stat-box">
+                <div class="stat-label">Total Tax Income</div>
+                <div class="stat-value" id="total-tax">£0bn</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Total Spending</div>
+                <div class="stat-value" id="total-spend">£0bn</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Balance</div>
+                <div class="stat-value" id="balance-val">£0bn</div>
+            </div>
+        </div>
+        <div id="chart-container"></div>
+    </div>
+</div>
+
+<footer>
+    <p>
+        <strong>Data accurate as of:</strong> OBR November 2025 Economic and Fiscal Outlook (26 November 2025) | 
+        <strong>Last modified:</strong> 6 January 2026 | 
+        Sources: <a href="https://obr.uk/efo/economic-and-fiscal-outlook-november-2025/" target="_blank" rel="noopener">OBR</a> | 
+        <a href="https://www.gov.uk/government/organisations/hm-treasury" target="_blank" rel="noopener">HM Treasury</a>
+    </p>
+    <p style="margin-top: 0.5rem; font-size: 0.8rem;">
+        Figures are estimates for FY 2025-26. Your modifications are saved automatically in your browser.
+    </p>
+</footer>
+
+<script>
+    // --- 1. Default Data (OBR November 2025 Figures in £ Billions) ---
+    // Sources: OBR Economic and Fiscal Outlook November 2025
+    
+    const defaultIncomeItems = [
+        { id: 'inc1', name: 'Income Tax', value: 330.7, color: '#1f77b4' },
+        { id: 'inc2', name: 'VAT', value: 180.7, color: '#1f77b4' },
+        { id: 'inc3', name: 'Nat. Insurance', value: 205.2, color: '#1f77b4' },
+        { id: 'inc4', name: 'Corporation Tax', value: 104, color: '#1f77b4' },
+        { id: 'inc5', name: 'Council Tax', value: 48, color: '#aec7e8' },
+        { id: 'inc6', name: 'Business Rates', value: 29, color: '#aec7e8' },
+        { id: 'inc7', name: 'Fuel Duties', value: 24, color: '#aec7e8' },
+        { id: 'inc8', name: 'Other Revenue', value: 402, color: '#c5b0d5' }
+    ];
+
+    const defaultSpendingItems = [
+        { id: 'spd1', name: 'Welfare & Pensions', value: 334, color: '#ff7f0e' },
+        { id: 'spd2', name: 'Health (NHS)', value: 250, color: '#2ca02c' },
+        { id: 'spd3', name: 'Education', value: 122, color: '#98df8a' },
+        { id: 'spd4', name: 'Debt Interest', value: 115, color: '#d62728' },
+        { id: 'spd5', name: 'Defence', value: 65, color: '#7f7f7f' },
+        { id: 'spd6', name: 'Transport', value: 42, color: '#dbdb8d' },
+        { id: 'spd7', name: 'Public Order', value: 46, color: '#dbdb8d' },
+        { id: 'spd8', name: 'Housing & Env.', value: 36, color: '#dbdb8d' },
+        { id: 'spd9', name: 'Other Spending', value: 258, color: '#c7c7c7' }
+    ];
+
+    let incomeItems = [];
+    let spendingItems = [];
+
+    // --- 2. LocalStorage Functions ---
+    
+    function saveToLocalStorage() {
+        localStorage.setItem('ukBudgetData', JSON.stringify({
+            income: incomeItems,
+            spending: spendingItems
+        }));
+    }
+
+    function loadFromLocalStorage() {
+        const saved = localStorage.getItem('ukBudgetData');
+        if (saved) {
+            try {
+                const data = JSON.parse(saved);
+                incomeItems = data.income || JSON.parse(JSON.stringify(defaultIncomeItems));
+                spendingItems = data.spending || JSON.parse(JSON.stringify(defaultSpendingItems));
+            } catch (e) {
+                resetToDefaults();
+            }
+        } else {
+            resetToDefaults();
+        }
+    }
+
+    function resetToDefaults() {
+        incomeItems = JSON.parse(JSON.stringify(defaultIncomeItems));
+        spendingItems = JSON.parse(JSON.stringify(defaultSpendingItems));
+        localStorage.removeItem('ukBudgetData');
+        renderInputs();
+        updateChart();
+    }
+
+    // --- 3. Number Formatting ---
+    
+    function formatCurrency(num) {
+        return `£${num.toFixed(1).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}bn`;
+    }
+
+    // --- 4. Render Input Fields ---
+    
+    function renderInputs() {
+        const incomeContainer = document.getElementById('income-list');
+        const spendingContainer = document.getElementById('spending-list');
+
+        incomeContainer.innerHTML = '';
+        spendingContainer.innerHTML = '';
+
+        // Helper to create row
+        const createRow = (item, type, list) => {
+            const div = document.createElement('div');
+            div.className = 'policy-item';
+            div.innerHTML = `
+                <label for="name-${item.id}">Name for ${item.name}</label>
+                <input type="text" id="name-${item.id}" value="${item.name}" onchange="updateName('${type}', '${item.id}', this.value)" aria-label="Name for ${item.name}">
+                <label for="value-${item.id}">Value for ${item.name}</label>
+                <input type="number" id="value-${item.id}" value="${item.value}" min="0" max="9999" step="0.1" oninput="updateValue('${type}', '${item.id}', this.value)" aria-label="Value for ${item.name} in billions">
+                <button class="remove-btn" onclick="removeItem('${type}', '${item.id}')" aria-label="Remove ${item.name}">&times;</button>
+            `;
+            return div;
+        };
+
+        incomeItems.forEach(item => incomeContainer.appendChild(createRow(item, 'income', incomeItems)));
+        spendingItems.forEach(item => spendingContainer.appendChild(createRow(item, 'spending', spendingItems)));
+    }
+
+    // --- 5. Logic to Update Data ---
+
+    function updateValue(type, id, newValue) {
+        const list = type === 'income' ? incomeItems : spendingItems;
+        const item = list.find(x => x.id === id);
+        if(item) {
+            const parsedValue = parseFloat(newValue);
+            // Validation: prevent negative and excessively large values
+            if (parsedValue < 0) {
+                item.value = 0;
+            } else if (parsedValue > 9999) {
+                item.value = 9999;
+            } else {
+                item.value = isNaN(parsedValue) ? 0 : parsedValue;
+            }
+            saveToLocalStorage();
+            updateChart();
+        }
+    }
+
+    function updateName(type, id, newName) {
+        const list = type === 'income' ? incomeItems : spendingItems;
+        const item = list.find(x => x.id === id);
+        if(item) {
+            item.name = newName;
+            saveToLocalStorage();
+            updateChart();
+        }
+    }
+
+    function removeItem(type, id) {
+        if (type === 'income') {
+            incomeItems = incomeItems.filter(x => x.id !== id);
+        } else {
+            spendingItems = spendingItems.filter(x => x.id !== id);
+        }
+        saveToLocalStorage();
+        renderInputs();
+        updateChart();
+    }
+
+    function addItem(type) {
+        const id = Date.now().toString();
+        if (type === 'income') {
+            incomeItems.push({ id: id, name: 'New Tax', value: 10, color: '#aec7e8' });
+        } else {
+            spendingItems.push({ id: id, name: 'New Policy', value: 10, color: '#ffbb78' });
+        }
+        saveToLocalStorage();
+        renderInputs();
+        updateChart();
+    }
+
+    // --- 6. Chart Calculation & Rendering ---
+
+    function updateChart() {
+        // 1. Calculate Totals
+        const totalIncome = incomeItems.reduce((sum, item) => sum + item.value, 0);
+        const totalSpending = spendingItems.reduce((sum, item) => sum + item.value, 0);
+        
+        const balance = totalIncome - totalSpending;
+        const isDeficit = balance < 0;
+        const borrowingNeeded = isDeficit ? Math.abs(balance) : 0;
+        const surplus = !isDeficit ? balance : 0;
+
+        // Update Summary Headers
+        document.getElementById('total-tax').innerText = formatCurrency(totalIncome);
+        document.getElementById('total-spend').innerText = formatCurrency(totalSpending);
+        
+        const balEl = document.getElementById('balance-val');
+        if(isDeficit) {
+            balEl.innerText = `Borrowing: ${formatCurrency(borrowingNeeded)}`;
+            balEl.className = "stat-value red";
+        } else {
+            balEl.innerText = `Surplus: ${formatCurrency(surplus)}`;
+            balEl.className = "stat-value green";
+        }
+
+        // 2. Build Sankey Data
+        let labelList = [];
+        let colorList = [];
+        
+        // --- Define Nodes ---
+        incomeItems.forEach(i => { labelList.push(i.name); colorList.push(i.color); });
+        
+        // Add Borrowing Node (if needed)
+        let borrowingIndex = -1;
+        if(borrowingNeeded > 0) {
+            borrowingIndex = labelList.length;
+            labelList.push("Borrowing (Deficit)");
+            colorList.push("#d9534f");
+        }
+
+        // Central Pot Node
+        const potIndex = labelList.length;
+        labelList.push("UK Government Budget");
+        colorList.push("#2b2b2b");
+
+        // Spending Nodes
+        let spendingStartIndex = labelList.length;
+        spendingItems.forEach(i => { labelList.push(i.name); colorList.push(i.color); });
+
+        // Surplus Node (if needed)
+        let surplusIndex = -1;
+        if(surplus > 0) {
+            surplusIndex = labelList.length;
+            labelList.push("Surplus / Debt Repayment");
+            colorList.push("#5cb85c");
+        }
+
+        // --- Define Links ---
+        let source = [];
+        let target = [];
+        let value = [];
+        let linkColor = [];
+
+        // Links: Income -> Pot
+        incomeItems.forEach((item, idx) => {
+            source.push(idx);
+            target.push(potIndex);
+            value.push(item.value);
+            linkColor.push("rgba(31, 119, 180, 0.3)");
+        });
+
+        // Link: Borrowing -> Pot
+        if(borrowingNeeded > 0) {
+            source.push(borrowingIndex);
+            target.push(potIndex);
+            value.push(borrowingNeeded);
+            linkColor.push("rgba(217, 83, 79, 0.3)");
+        }
+
+        // Links: Pot -> Spending
+        spendingItems.forEach((item, idx) => {
+            source.push(potIndex);
+            target.push(spendingStartIndex + idx);
+            value.push(item.value);
+            linkColor.push("rgba(255, 127, 14, 0.3)");
+        });
+
+        // Link: Pot -> Surplus
+        if(surplus > 0) {
+            source.push(potIndex);
+            target.push(surplusIndex);
+            value.push(surplus);
+            linkColor.push("rgba(92, 184, 92, 0.3)");
+        }
+
+        // 3. Render Plotly
+        const data = {
+            type: "sankey",
+            orientation: "h",
+            node: {
+                pad: 15,
+                thickness: 20,
+                line: { color: "black", width: 0.5 },
+                label: labelList,
+                color: colorList,
+                hovertemplate: '%{label}<br>Value: £%{value:.1f}bn<extra></extra>'
+            },
+            link: {
+                source: source,
+                target: target,
+                value: value,
+                color: linkColor,
+                hovertemplate: '%{source.label} → %{target.label}<br>Value: £%{value:.1f}bn<extra></extra>'
+            }
+        };
+
+        const layout = {
+            font: { size: 12, family: "Segoe UI" },
+            autosize: true,
+            margin: { l: 10, r: 10, t: 30, b: 30 },
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)'
+        };
+
+        Plotly.newPlot('chart-container', [data], layout, {responsive: true, displayModeBar: false});
+    }
+
+    // --- Init ---
+    loadFromLocalStorage();
+    renderInputs();
+    updateChart();
+
+    // Handle Window Resize
+    window.onresize = function() {
+        Plotly.Plots.resize('chart-container');
+    };
+
+</script>
+
+</body>
+</html>
